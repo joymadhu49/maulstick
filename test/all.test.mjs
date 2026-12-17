@@ -24,6 +24,16 @@ test('covered words and true colours are reported', async () => {
   assert.match((await call('look', { design: 'k' })).text, /Fix t: 100% of its letters/);
   assert.equal((await call('colours', { design: 'k', at: '500 300' })).text, '#b5402a'); assert.match((await call('colours', { design: 'k' })).text, /^#b5402a  60%/);
 });
+test('screens lay themselves out', async () => {
+  await call('new', { design: 's', size: '400x300' });
+  await call('build', { design: 's', outline: JSON.stringify({ tokens: { ink: '#111111' }, parts: { item: { row: 1, w: 'fill', h: 40, pad: '0 10', justify: 'between', items: [{ text: '$name', color: '$ink' }, { icon: 'chevron.right', size: 12, when: '$more' }] } }, screen: { row: 1, id: 'root', w: 400, h: 300, pad: 20, gap: 10, align: 'start', items: [{ column: 1, id: 'side', w: 100, h: 'fill' }, { column: 1, id: 'main', w: 'fill', h: 'fill', gap: 5, items: [{ use: 'item', id: 'one', with: { name: 'One', more: 'yes' } }, { use: 'item', id: 'two', with: { name: 'Two', more: '' } }] }, { block: 1, id: 'badge', at: '-0 -0', w: 10, h: 10 }] } }) });
+  const g = id => store.load('s').layers.find(l => l.id === id); assert.equal(g('main').x, 130); assert.equal(g('main').w, 250); assert.equal(g('side').h, 260); assert.equal(g('two').y, 65); assert.equal(g('badge').x, 370); assert.equal(store.load('s').layers.filter(l => l.type === 'icon').length, 1);
+  await call('edit', { design: 's', layer: 'side', w: 150 }); assert.equal(g('main').x, 180); assert.equal(g('two').w, 200);
+  await call('duplicate', { design: 's', layer: 'one', id: 'three' }); assert.equal(g('three').y, 65); assert.equal(g('two').y, 110);
+  await call('edit', { design: 's', layer: 'main', h: 60 }); assert.match((await call('look', { design: 's' })).text, /Fix main: .*too tall/);
+  await call('remove', { design: 's', layer: 'main' }); assert.equal(store.load('s').layers.length, 3);
+  await assert.rejects(call('build', { design: 's', outline: '{"row":1,"items":[{"icon":"not.a.symbol"}]}' }), /no symbol/); await assert.rejects(call('build', { design: 's', outline: '{"row":1,"items":[{"text":"a","colour":"#fff"}]}' }), /nothing called "colour"/);
+});
 test('grain follows its setting', async () => {
   const spread = async g => { const n = `g${g * 100}`; await call('new', { design: n, size: '600x600', background: '#808080' }); await call('board', { design: n, grain: g }); const r = await store.render(n), p = r.pixels(); let s = 0, q = 0, c = 0; for (let i = 0; i < p.length; i += 4) { s += p[i]; q += p[i] ** 2; c++; } r.free(); return Math.sqrt(q / c - (s / c) ** 2); };
   const [a, b, c] = [await spread(0), await spread(.2), await spread(.6)]; assert.ok(a < .5 && b > 1 && b < 8 && c > b * 2, `${a} ${b} ${c}`);

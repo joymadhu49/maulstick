@@ -10,7 +10,7 @@ import { DesignError, OPS } from './core/ops.mjs';
 const PORT = Number(process.env.MAULSTICK_PORT || 4848), here = path.dirname(new URL(import.meta.url).pathname);
 const ckDir = path.dirname(createRequire(import.meta.url).resolve('canvaskit-wasm/bin/full/canvaskit.js'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ttf': 'font/ttf', '.otf': 'font/otf' };
-const STATIC = { '/': 'editor/index.html', '/app.mjs': 'editor/app.mjs', '/style.css': 'editor/style.css', '/render.mjs': 'core/render.mjs' };
+const STATIC = { '/': 'editor/index.html', '/app.mjs': 'editor/app.mjs', '/style.css': 'editor/style.css', '/render.mjs': 'core/render.mjs', '/layout.mjs': 'core/layout.mjs' };
 
 const body = (q, max) => new Promise((ok, no) => { const c = []; let n = 0; q.on('data', b => { n += b.length; if (n > max) { no(new DesignError('That file is too large')); q.destroy(); } else c.push(b); }); q.on('end', () => ok(Buffer.concat(c))); q.on('error', no); });
 
@@ -37,7 +37,7 @@ export function start() {
           return send(f);
         }
         if (parts[0] === 'export') {
-          const r = await store.render(parts[1], { scale: Math.min(4, Math.max(.1, Number(u.searchParams.get('scale')) || 1)) }), b = r.encode(); r.free();
+          const r = await store.render(parts[1], { scale: store.load(parts[1]).kind === 'screen' ? 2 : 1 }), b = r.encode(); r.free();
           s.writeHead(200, { 'Content-Type': 'image/png', 'Content-Disposition': `attachment; filename="${store.slug(parts[1])}.png"` }); return s.end(b);
         }
         if (parts[0] === 'events') {

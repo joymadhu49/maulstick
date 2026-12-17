@@ -10,18 +10,20 @@ const S = help => ({ type: 'string', help }), N = help => ({ type: 'number', hel
 const fail = m => { throw new DesignError(m); };
 const r = n => Math.round(n * 10) / 10;
 const DESIGN = S('Design name');
-export const SIZES = { post: [1080, 1350], square: [1080, 1080], story: [1080, 1920], poster: [1600, 2400], wide: [1920, 1080], banner: [1500, 500], thumbnail: [1280, 720], icon: [1024, 1024], a4: [1654, 2339], phone: [1206, 2622] };
+export const SIZES = { post: [1080, 1350], square: [1080, 1080], story: [1080, 1920], poster: [1600, 2400], wide: [1920, 1080], banner: [1500, 500], thumbnail: [1280, 720], icon: [1024, 1024], a4: [1654, 2339], 'mac-app': [1320, 860], 'iphone-app': [402, 874], 'ipad-app': [1032, 1376], 'web-page': [1440, 900] };
+const isScreen = d => d.kind === 'screen';
 
 const describe = l => {
   const base = `${l.id}  ${l.type}  x ${r(l.x)} y ${r(l.y)} w ${r(l.w)} h ${r(l.h)}`;
-  const more = { image: () => `  picture ${l.asset}`, text: () => `  "${l.text.replace(/\n/g, ' / ').slice(0, 60)}"  ${l.font} ${l.weight}${l.italic ? ' italic' : ''}, ${r(l.size)} px, ${l.color}`, shape: () => `  ${l.shape}` }[l.type]();
+  const more = { image: () => `  picture ${l.asset}`, text: () => `  "${l.text.replace(/\n/g, ' / ').slice(0, 60)}"  ${l.font} ${l.weight}${l.italic ? ' italic' : ''}, ${r(l.size)} px, ${l.color}`, shape: () => `  ${l.shape}`, icon: () => `  ${l.symbol} ${r(l.size)}`, frame: () => `  ${l.layout}, gap ${l.gap || 0}` }[l.type]();
   const extra = ['rotate', 'opacity', 'blend', 'blur', 'inside', 'hidden', 'locked'].filter(k => l[k] !== undefined && l[k] !== false && l[k] !== 0).map(k => `${k} ${l[k]}`);
   return base + more + (extra.length ? `  (${extra.join(', ')})` : '');
 };
+const tree = (d, parent, depth = 1) => d.layers.filter(l => l.parent === parent).flatMap(l => ['  '.repeat(depth) + describe(l), ...tree(d, l.id, depth + 1)]);
 const summary = (d, full = true) => [`${d.name}  ${d.w} x ${d.h}  background ${typeof d.background === 'string' ? d.background : d.background.kind}`,
   ...(full ? Object.entries(d.brief).map(([k, v]) => `${k}: ${v}`) : []),
-  `Layers, front to back:`, ...(d.layers.length ? [...d.layers].reverse().map(l => '  ' + describe(l)) : ['  none yet']),
-  `Pictures: ${Object.entries(d.assets).map(([k, a]) => `${k} (${a.w} x ${a.h})`).join(', ') || 'none yet'}`].join('\n');
+  ...(isScreen(d) ? (full ? ['Layers, in reading order:', ...tree(d)] : [`${d.layers.length} layers. Run state to list them`]) : [`Layers, front to back:`, ...(d.layers.length ? [...d.layers].reverse().map(l => '  ' + describe(l)) : ['  none yet'])]),
+  `Pictures: ${Object.entries(d.assets).filter(([, a]) => !a.symbol).map(([k, a]) => `${k} (${a.w} x ${a.h})`).join(', ') || 'none yet'}`].join('\n');
 const shot = (name, label, buf) => { const f = path.join(store.dir(name), 'renders', label); fs.mkdirSync(path.dirname(f), { recursive: true }); store.writeAtomic(f, buf); return f; };
 
 export const TOOLS = {
@@ -30,7 +32,7 @@ export const TOOLS = {
     args: { design: DESIGN, size: S(`${Object.entries(SIZES).map(([k, v]) => `${k} ${v.join('x')}`).join(', ')}, or any WIDTHxHEIGHT`), background: S('Hex colour or gradient') },
     async run(a) {
       const z = a.size || 'post', [w, h] = SIZES[z] || (/^\d+x\d+$/.test(z) ? z.split('x').map(Number) : fail(`size: ${Object.keys(SIZES).join(', ')} or WIDTHxHEIGHT`));
-      const d = store.create(a.design, { w, h }); if (a.background) await store.act(a.design, 'board', { background: a.background });
+      const d = store.create(a.design, { w, h, kind: /-(app|page)$/.test(z) ? 'screen' : undefined }); if (a.background) await store.act(a.design, 'board', { background: a.background });
       return { text: `Started ${d.name}, ${w} x ${h}` };
     },
   },
@@ -71,7 +73,7 @@ export const TOOLS = {
     async run(a) {
       const d = store.load(a.design), region = a.region ? a.region.split(/[\s,]+/).map(Number) : undefined;
       if (region && (region.length !== 4 || region.some(n => !Number.isFinite(n)) || region[2] <= 0 || region[3] <= 0)) fail('region needs "x y w h"');
-      const long = region ? Math.max(region[2], region[3]) : Math.max(d.w, d.h), p = await store.render(a.design, { scale: Math.min(region ? 3 : 1, 1400 / long), region });
+      const long = region ? Math.max(region[2], region[3]) : Math.max(d.w, d.h), p = await store.render(a.design, { scale: Math.min(region ? 3 : isScreen(d) ? 2 : 1, (isScreen(d) ? 2000 : 1400) / long), region });
       const f = shot(a.design, region ? 'detail.png' : 'look.png', p.encode()); p.free();
       const faults = region ? [] : await check(a.design);
       return { text: `${f}\n${region ? '' : summary(d, false) + '\n' + (faults.length ? 'Measured:\n' + faults.map(x => `  ${x.level === 'fix' ? 'Fix' : 'Look at'} ${x.layer ? x.layer + ': ' : ''}${x.text}`).join('\n') : 'Measured: nothing wrong. Taste is still yours to judge')}`, image: f };
@@ -91,17 +93,17 @@ export const TOOLS = {
   fork: { help: 'Copy a design to try another direction', need: ['design', 'to'], args: { design: DESIGN, to: S('Name for the copy') }, async run(a) { return { text: `Copied to ${store.fork(a.design, a.to).name}` }; } },
   undo: { help: 'Step back', need: ['design'], args: { design: DESIGN, steps: N('How many steps, default 1') }, async run(a) { await store.undo(a.design, a.steps || 1); return { text: 'Stepped back' }; } },
   export: {
-    help: 'Save the finished picture', need: ['design'], args: { design: DESIGN, file: S('Where to save: .png, .jpg or .webp'), scale: N('2 doubles the pixels. Default 1') },
+    help: 'Save the finished picture', need: ['design'], args: { design: DESIGN, file: S('Where to save: .png, .jpg or .webp'), scale: N('2 doubles the pixels. Default 1, or 2 for app screens') },
     async run(a) {
       const f = path.resolve(a.file || path.join(store.dir(a.design), 'renders', `${store.slug(a.design)}.png`)), kind = { '.png': 'png', '.jpg': 'jpg', '.jpeg': 'jpg', '.webp': 'webp' }[path.extname(f).toLowerCase()] || fail('Save as .png, .jpg or .webp');
-      const p = await store.render(a.design, { scale: a.scale || 1 }); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, p.encode(kind)); p.free();
+      const p = await store.render(a.design, { scale: a.scale || (isScreen(store.load(a.design)) ? 2 : 1) }); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, p.encode(kind)); p.free();
       return { text: `${f}\n${p.W} x ${p.H}` };
     },
   },
 };
 for (const [k, op] of Object.entries(OPS)) TOOLS[k] = {
   help: op.help, need: ['design', ...(op.need || [])], args: { design: DESIGN, ...op.args },
-  async run({ design, ...a }) { const o = await store.act(design, k, a); return { text: [o.say, o.layer && describe(o.layer), ...o.notes].filter(Boolean).join('\n') }; },
+  async run({ design, ...a }) { if (k === 'build' && !a.outline.trim().startsWith('{')) { if (!fs.existsSync(a.outline)) fail(`No file at ${a.outline}`); a.outline = fs.readFileSync(a.outline, 'utf8'); } const o = await store.act(design, k, a); return { text: [o.say, o.layer && describe(o.layer), ...o.notes].filter(Boolean).join('\n') }; },
 };
 
 export async function call(name, args) {

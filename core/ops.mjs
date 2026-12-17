@@ -47,6 +47,11 @@ const TEXT = {
   size: N('Letter size in pixels'), fill_width: B('Size the letters so the longest line fills the width'), leading: N('Line height, for example 0.95'),
   tracking: N('Letter spacing in em, for example -0.03'), align: S('left, center, right, justify'), color: S('Hex colour'), case: S('upper, lower, none'),
 };
+const FRAME = {
+  layout: S('row, column or free: how a frame arranges what it holds'), gap: N('Space between what a frame holds'), pad: S('Space inside a frame: "16", "12 16" or "top right bottom left"'),
+  align: S('Across the flow: start, center, end'), justify: S('Along the flow: start, center, end, between'), clip: B('Cut off what runs past the edge'), glass: N('Blur what is behind a frame, in pixels'),
+};
+const HELD = { parent: S('Frame to sit in, or none'), at: S('Leave the flow and sit at "x y" in the frame: pixels, percent, left, center, right, top, bottom. Negative counts from the far edge'), lines: N('Most lines of text to show before it ends in three dots') };
 const SHAPE = { shape: S('rect or ellipse'), fill: S('Hex, or "linear 180 #111111 #33333300", or "radial #fff #000", or none'), stroke: S('"width #color", or none') };
 
 const layerOf = (d, id) => d.layers.find(l => l.id === id) || fail(`No layer "${id}". Layers: ${d.layers.map(l => l.id).join(', ') || 'none yet'}`);
@@ -54,13 +59,30 @@ const freeId = (d, want, base) => {
   if (want) { if (!/^[\w.-]+$/.test(want)) fail('Layer ids use letters, numbers, dots, dashes'); if (d.layers.some(l => l.id === want)) fail(`Layer "${want}" already exists. Use edit to change it`); return want; }
   for (let i = 1; ; i++) if (!d.layers.some(l => l.id === `${base}${i}`)) return `${base}${i}`;
 };
+const drop = (d, l) => { for (const k of d.layers.filter(o => o.parent === l.id)) drop(d, k); d.layers.splice(d.layers.indexOf(l), 1); };
 const span = (v, total, n) => v === 'full' ? total : /%$/.test(v) ? num(String(v).slice(0, -1), n) / 100 * total : num(v, n);
 
 function setProps(d, l, a) {
   const has = k => a[k] !== undefined;
   const margin = has('margin') ? num(a.margin, 'margin') : Math.round(Math.min(d.w, d.h) * .06);
-  if (has('w')) l.w = span(a.w, d.w, 'w');
-  if (has('h') && l.type !== 'text') l.h = span(a.h, d.h, 'h');
+  if (has('parent')) {
+    if (off(a.parent)) { delete l.parent; delete l.at; }
+    else { const p = layerOf(d, a.parent); if (p.type !== 'frame') fail(`"${p.id}" is not a frame`); for (let q = p; q; q = q.parent && layerOf(d, q.parent)) if (q === l) fail('A frame cannot sit inside itself'); l.parent = p.id; if (l.type === 'text' && !has('w')) l.sizeW = 'hug'; }
+  }
+  if (has('at')) { if (off(a.at)) delete l.at; else { if (String(a.at).trim().split(/\s+/).length !== 2) fail('at needs "x y"'); l.at = String(a.at).trim(); } }
+  const flex = (k, s) => { if (a[k] === 'fill' || a[k] === 'hug') { if (a[k] === 'fill' && !l.parent) fail(`${k} fill only works inside a frame`); l[s] = a[k]; if (l[k] === undefined) l[k] = 1; } else { l[k] = span(a[k], k === 'w' ? d.w : d.h, k); if (l.type === 'frame' || l.parent) l[s] = 'fixed'; } };
+  if (has('w')) flex('w', 'sizeW');
+  if (has('h') && l.type !== 'text') flex('h', 'sizeH');
+  if (has('lines')) l.lines = num(a.lines, 'lines') || undefined;
+  if (l.type === 'frame') {
+    if (has('layout')) { if (!['row', 'column', 'free'].includes(a.layout)) fail('layout: row, column or free'); l.layout = a.layout; }
+    for (const k of ['gap', 'glass']) if (has(k)) l[k] = num(a[k], k);
+    if (has('clip')) l.clip = a.clip === true || a.clip === 'true';
+    if (has('pad')) { const p = (Array.isArray(a.pad) ? a.pad : String(a.pad).trim().split(/[\s,]+/)).map(v => num(v, 'pad')); l.pad = p.length === 1 ? [p[0], p[0], p[0], p[0]] : p.length === 2 ? [p[0], p[1], p[0], p[1]] : p.length === 4 ? p : fail('pad takes 1, 2 or 4 numbers'); }
+    if (has('align')) { if (!['start', 'center', 'end'].includes(a.align)) fail('align in a frame: start, center, end'); l.align = a.align; }
+    if (has('justify')) { if (!['start', 'center', 'end', 'between'].includes(a.justify)) fail('justify: start, center, end, between'); l.justify = a.justify; }
+  }
+  if (l.type === 'icon') { if (has('symbol')) { l.symbol = a.symbol; delete l.asset; } if (has('color')) l.color = hex(a.color); }
   for (const k of ['rotate', 'opacity', 'blur', 'radius', 'zoom', 'weight', 'size', 'leading', 'tracking']) if (has(k)) l[k] = num(a[k], k);
   for (const k of ['hidden', 'locked', 'flip', 'italic']) if (has(k)) l[k] = a[k] === true || a[k] === 'true';
   if (has('fill_width')) l.fit = a.fill_width === true || a.fill_width === 'true';
@@ -91,15 +113,15 @@ function setProps(d, l, a) {
     if (has('text')) { l.text = String(a.text).replace(/\\n/g, '\n'); if (!l.text.trim()) fail('text is empty'); }
     if (has('font')) l.font = a.font;
     if (has('color')) l.color = hex(a.color);
-    if (has('align')) { if (!['left', 'center', 'right', 'justify'].includes(a.align)) fail('align: left, center, right or justify'); l.align = a.align; }
+    if (has('align') && a.align) { if (!['left', 'center', 'right', 'justify'].includes(a.align)) fail('align: left, center, right or justify'); l.align = a.align; }
     if (has('case')) l.case = off(a.case) ? undefined : a.case;
   }
-  if (l.type === 'shape') {
-    if (has('shape')) { if (!['rect', 'ellipse'].includes(a.shape)) fail('shape: rect or ellipse'); l.shape = a.shape; }
+  if (l.type === 'shape' || l.type === 'frame') {
+    if (has('shape') && l.type === 'shape') { if (!['rect', 'ellipse'].includes(a.shape)) fail('shape: rect or ellipse'); l.shape = a.shape; }
     if (has('fill')) l.fill = off(a.fill) ? undefined : fill(a.fill);
-    if (has('stroke')) { if (off(a.stroke)) delete l.stroke; else if (typeof a.stroke === 'object') l.stroke = a.stroke; else { const p = a.stroke.trim().split(/[\s,]+/); l.stroke = { width: num(p[0], 'stroke width'), color: hex(p[1] || '#000000') }; } }
+    if (has('stroke')) { if (off(a.stroke)) delete l.stroke; else if (typeof a.stroke === 'object') l.stroke = a.stroke; else { const p = a.stroke.trim().split(/\s+/); l.stroke = { width: num(p[0], 'stroke width'), color: fill(p.slice(1).join(' ') || '#000000', 'stroke') }; } }
   }
-  if (!(l.w > 0)) fail('w must be more than 0');
+  if (l.type !== 'frame' && !(l.w > 0)) fail('w must be more than 0');
   // Named positions need the final height, and text only knows that after it is measured.
   return () => {
     const X = { left: margin, center: (d.w - l.w) / 2, right: d.w - l.w - margin }, Y = { top: margin, middle: (d.h - l.h) / 2, bottom: d.h - l.h - margin };
@@ -127,7 +149,7 @@ export const OPS = {
   },
   place: {
     help: 'Put a picture on the board',
-    args: { id: S('Name for the layer'), ...IMAGE, ...PLACE, ...LOOK }, need: ['asset'],
+    args: { id: S('Name for the layer'), ...IMAGE, ...PLACE, ...HELD, ...LOOK }, need: ['asset'],
     run(d, a) {
       const pic = d.assets[a.asset] || fail(`No picture "${a.asset}". Pictures: ${Object.keys(d.assets).join(', ') || 'none yet'}`);
       const l = { id: freeId(d, a.id, 'picture'), type: 'image', asset: a.asset, fit: 'cover', x: 0, y: 0 }, r = pic.w / pic.h;
@@ -140,7 +162,7 @@ export const OPS = {
   },
   type: {
     help: 'Set words on the board',
-    args: { id: S('Name for the layer'), ...TEXT, ...PLACE, ...LOOK }, need: ['text', 'font'],
+    args: { id: S('Name for the layer'), ...TEXT, ...PLACE, ...HELD, ...LOOK }, need: ['text', 'font'],
     run(d, a) {
       const m = a.margin !== undefined ? num(a.margin, 'margin') : Math.round(Math.min(d.w, d.h) * .06);
       const l = { id: freeId(d, a.id, 'text'), type: 'text', x: m, y: m, w: d.w - m * 2, h: 0, weight: 400, size: Math.round(d.h * .05), leading: 1.15, tracking: 0, align: 'left', color: '#111111' };
@@ -149,7 +171,7 @@ export const OPS = {
   },
   shape: {
     help: 'Add a plain block, circle or gradient. Use it for fields of colour, rules, frames and shading, never to draw a subject',
-    args: { id: S('Name for the layer'), ...SHAPE, ...PLACE, ...LOOK },
+    args: { id: S('Name for the layer'), ...SHAPE, ...PLACE, ...HELD, ...LOOK },
     run(d, a) {
       const l = { id: freeId(d, a.id, 'shape'), type: 'shape', shape: 'rect', x: 0, y: 0, w: d.w, h: d.h, fill: '#111111' };
       const after = setProps(d, l, a); d.layers.push(l); return { id: l.id, after };
@@ -157,10 +179,10 @@ export const OPS = {
   },
   edit: {
     help: 'Change anything about a layer. Only what you name changes',
-    args: { layer: S('Layer id'), rename: S('New id'), dx: N('Move right by pixels'), dy: N('Move down by pixels'), ...TEXT, ...IMAGE, ...SHAPE, ...PLACE, ...LOOK }, need: ['layer'],
+    args: { layer: S('Layer id'), rename: S('New id'), dx: N('Move right by pixels'), dy: N('Move down by pixels'), ...TEXT, ...IMAGE, ...SHAPE, ...FRAME, symbol: S('SF Symbol name'), ...PLACE, ...HELD, ...LOOK }, need: ['layer'],
     run(d, a) {
       const l = layerOf(d, a.layer), after = setProps(d, l, a);
-      if (a.rename) { const id = freeId(d, a.rename); d.layers.forEach(o => { if (o.inside === l.id) o.inside = id; }); l.id = id; }
+      if (a.rename) { const id = freeId(d, a.rename); d.layers.forEach(o => { if (o.inside === l.id) o.inside = id; if (o.parent === l.id) o.parent = id; }); l.id = id; }
       return { id: l.id, after: () => { after(); if (a.dx !== undefined) l.x += num(a.dx, 'dx'); if (a.dy !== undefined) l.y += num(a.dy, 'dy'); } };
     },
   },
@@ -188,13 +210,51 @@ export const OPS = {
       return { say: `Lined up ${ls.length} layers` };
     },
   },
+  icon: {
+    help: 'Place an Apple SF Symbol, the icons Mac and iPhone apps use', args: { id: S('Name for the layer'), symbol: S('SF Symbol name, such as magnifyingglass'), size: N('Symbol size in points, matching the text beside it'), weight: N('100 to 900'), color: S('Hex colour'), ...PLACE, ...HELD, ...LOOK }, need: ['symbol'],
+    run(d, a) { const l = { id: freeId(d, a.id, 'icon'), type: 'icon', x: 0, y: 0, w: 0, h: 0, size: 16, weight: 400, color: '#111111' }; if (a.w === undefined) l.autoW = true; if (a.h === undefined) l.autoH = true; l.w = l.h = 1; const after = setProps(d, l, a); d.layers.push(l); return { id: l.id, after }; },
+  },
+  build: {
+    help: 'Build a screen or a part of one from an outline, all in one step. Read references/screens.md in the skill for the outline',
+    args: { outline: S('The outline as JSON, or a path to a .json file'), into: S('Frame to build inside'), replace: S('Layer to swap for this one, keeping its place') }, need: ['outline'],
+    run(d, a) {
+      let o = a.outline; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { fail(`The outline is not valid JSON: ${e.message}`); } }
+      const parts = o.parts || {}, root = o.screen || o; let slot = -1, parent = a.into;
+      if (a.replace) { const old = layerOf(d, a.replace); slot = d.layers.indexOf(old); parent = old.parent; drop(d, old); }
+      const tokens = { ...d.tokens, ...o.tokens }; if (o.tokens) d.tokens = tokens;
+      const swap = (v, w) => typeof v === 'string' ? (/^\$[\w-]+$/.test(v) && w[v.slice(1)] !== undefined ? w[v.slice(1)] : v.replace(/\$([\w-]+)/g, (m, k) => w[k] !== undefined ? w[k] : m)) : Array.isArray(v) ? v.map(x => swap(x, w)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x, w)])) : v;
+      const made = [];
+      const add = (n, into, depth, trail) => {
+        if (depth > 24) fail('The outline is nested too deeply'); if (!n || typeof n !== 'object') fail(`Expected an item at ${trail}, got ${JSON.stringify(n)}`);
+        if (n.use) { const p = parts[n.use] || fail(`No part "${n.use}". Parts: ${Object.keys(parts).join(', ') || 'none'}`); const { use, with: w = {}, ...over } = n; return add({ ...swap(p.node || p, { ...p.defaults, ...w }), ...over }, into, depth + 1, `${trail} > ${use}`); }
+        if (n.when === false || n.when === '' || n.when === 'false') return;
+        const { row, column, free, text, icon, image, block, items, style, when, ...rest } = n, kind = row || column || free ? 'frame' : text !== undefined ? 'text' : icon ? 'icon' : image ? 'image' : block ? 'shape' : fail(`${trail}: start an item with row, column, free, text, icon, image, block or use`);
+        const look = style ? (o.styles?.[style] || d.styles?.[style] || fail(`No style "${style}"`)) : {};
+        const base = { frame: { layout: row ? 'row' : column ? 'column' : 'free', sizeW: 'hug', sizeH: 'hug', w: 0, h: 0, align: row ? 'center' : 'start' }, text: { w: 1, h: 0, sizeW: 'hug', weight: 400, size: 13, leading: 1.3, tracking: 0, align: 'left', color: '#111111', font: 'SF Pro' }, icon: { w: 1, h: 1, size: 15, weight: 400, color: '#111111', autoW: true, autoH: true }, image: { fit: 'cover', w: 1, h: 1 }, shape: { shape: 'rect', w: 1, h: 1 } }[kind];
+        const l = { id: freeId(d, rest.id, (kind === 'text' ? String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 22) : kind === 'icon' ? icon.replace(/\./g, '-') : kind) || kind), type: kind, x: 0, y: 0, ...base };
+        if (into) l.parent = into; if (!into && kind === 'frame') { l.w = d.w; l.h = d.h; l.sizeW = l.sizeH = 'fixed'; }
+        const props = swap({ ...look, ...rest }, tokens); delete props.id; if (kind === 'text') props.text = text; if (kind === 'icon') { props.symbol = icon; if (props.w !== undefined) delete l.autoW; if (props.h !== undefined) delete l.autoH; } if (kind === 'image') props.asset = image;
+        for (const k of Object.keys(props)) if (!OPS.edit.args[k]) fail(`${trail} > ${l.id}: nothing called "${k}"`);
+        try { const after = setProps(d, l, props); d.layers.push(l); made.push(l); after(); } catch (e) { e.message = `${trail} > ${l.id}: ${e.message}`; throw e; }
+        (items || []).forEach((k, i) => add(k, l.id, depth + 1, `${trail} > ${l.id}[${i}]`)); return l;
+      };
+      if (o.styles) d.styles = { ...d.styles, ...o.styles };
+      const top = add(root, parent, 0, 'screen');
+      if (slot >= 0) { d.layers.splice(d.layers.indexOf(top), 1); d.layers.splice(slot, 0, top); }
+      d.kind = 'screen'; return { say: `Built ${made.length} layers in "${top.id}"` };
+    },
+  },
   duplicate: {
-    help: 'Copy a layer', args: { layer: S('Layer id'), id: S('Name for the copy') }, need: ['layer'],
-    run(d, a) { const l = layerOf(d, a.layer), c = structuredClone(l); c.id = freeId(d, a.id, l.id + '.'); d.layers.splice(d.layers.indexOf(l) + 1, 0, c); return { id: c.id }; },
+    help: 'Copy a layer, and everything in it if it is a frame', args: { layer: S('Layer id'), id: S('Name for the copy') }, need: ['layer'],
+    run(d, a) {
+      const l = layerOf(d, a.layer);
+      const copy = (o, parent, want) => { const c = structuredClone(o); c.id = freeId(d, want, o.id.replace(/\.\d+$/, '') + '.'); c.parent = parent; if (!parent) delete c.parent; d.layers.splice(want !== undefined || o === l ? d.layers.indexOf(o) + 1 : d.layers.length, 0, c); for (const k of d.layers.filter(x => x.parent === o.id && x !== c)) copy(k, c.id); return c; };
+      return { id: copy(l, l.parent, a.id).id };
+    },
   },
   remove: {
-    help: 'Take a layer off the board', args: { layer: S('Layer id') }, need: ['layer'],
-    run(d, a) { const l = layerOf(d, a.layer), held = d.layers.filter(o => o.inside === l.id); if (held.length) fail(`${held.map(o => o.id).join(', ')} sits inside "${l.id}". Change that first`); d.layers.splice(d.layers.indexOf(l), 1); return { say: `Removed ${l.id}` }; },
+    help: 'Take a layer off the board, and everything in it if it is a frame', args: { layer: S('Layer id') }, need: ['layer'],
+    run(d, a) { const l = layerOf(d, a.layer), held = d.layers.filter(o => o.inside === l.id); if (held.length) fail(`${held.map(o => o.id).join(', ')} sits inside "${l.id}". Change that first`); drop(d, l); return { say: `Removed ${l.id}` }; },
   },
 };
 

@@ -4,6 +4,7 @@ import { DesignError } from './core/ops.mjs';
 
 const [cmd, ...rest] = process.argv.slice(2);
 const help = name => {
+  if (name === 'open') return 'Start the editor if needed and print its address. It does not open a window\n\nmaulstick open DESIGN';
   if (name && TOOLS[name]) { const t = TOOLS[name]; return `${t.help}\n\nmaulstick ${name}${t.args.design ? ' DESIGN' : ''} [options]\n` + Object.entries(t.args).filter(([k]) => k !== 'design').map(([k, a]) => `  --${k.padEnd(12)} ${a.help}${t.need?.includes(k) ? ' (needed, and works without writing its name)' : ''}`).join('\n'); }
   return `Maulstick, a design canvas agents and people share\n\n${Object.entries(TOOLS).map(([k, t]) => `  ${k.padEnd(10)} ${t.help.split('. ')[0]}`).join('\n')}\n  open       Show the editor address for a design\n  mcp        Run as an agent server\n\nmaulstick help ACTION shows its options`;
 };

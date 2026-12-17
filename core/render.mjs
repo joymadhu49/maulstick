@@ -3,10 +3,12 @@
 export const fontKey = (family, weight = 400, italic = false) => `${family}|${weight}|${italic ? 1 : 0}`;
 
 export function makeResources(CK) {
-  return { provider: CK.TypefaceFontProvider.Make(), fonts: new Set(), images: new Map() };
+  return { provider: CK.TypefaceFontProvider.Make(), fonts: new Set(), variable: new Map(), images: new Map() };
 }
-export function addFont(res, key, bytes) {
+// A variable file, such as the Mac system font, holds every weight at once.
+export function addFont(res, key, bytes, variable = false) {
   if (res.fonts.has(key)) return;
+  if (variable) res.variable.set(key.split('|')[0], key);
   res.provider.registerFont(bytes, key);
   res.fonts.add(key);
 }
@@ -22,14 +24,23 @@ const color = (CK, c) => CK.parseColorString(c || '#000000');
 const rectOf = (CK, l) => CK.XYWHRect(l.x, l.y, l.w, l.h);
 const shown = l => (l.case === 'upper' ? l.text.toUpperCase() : l.case === 'lower' ? l.text.toLowerCase() : l.text);
 
+// Apple tightens or loosens its system font by size. Follow the same table unless the design sets its own spacing.
+const SF = [[10, .012], [11, .006], [12, 0], [13, -.006], [14, -.011], [15, -.016], [16, -.02], [17, -.026], [20, -.023], [22, -.012], [24, .003], [28, .014], [34, .012]];
+function tracking(res, l, size) {
+  if (l.tracking || !res.variable.has(l.font) || !/^SF Pro/.test(l.font)) return l.tracking || 0;
+  const i = SF.findIndex(([s]) => s >= size); if (i <= 0) return i ? SF.at(-1)[1] : SF[0][1];
+  const [a, x] = SF[i - 1], [b, y] = SF[i]; return x + (y - x) * (size - a) / (b - a);
+}
 function paragraph(CK, res, l, size, width) {
-  const key = fontKey(l.font, l.weight, l.italic);
+  const key = res.variable.get(l.font) || fontKey(l.font, l.weight, l.italic);
   const others = [...res.fonts].filter(k => k !== key);
   const style = new CK.ParagraphStyle({
     textStyle: {
       color: color(CK, l.color), fontFamilies: [key, ...others], fontSize: size,
-      letterSpacing: (l.tracking || 0) * size, heightMultiplier: l.leading || 1.2, halfLeading: true,
+      letterSpacing: tracking(res, l, size) * size, heightMultiplier: l.leading || 1.2, halfLeading: true,
+      ...(res.variable.has(l.font) && { fontVariations: [{ axis: 'wght', value: l.weight || 400 }, { axis: 'opsz', value: Math.min(28, Math.max(17, size)) }] }),
     },
+    ...(l.lines && { maxLines: l.lines, ellipsis: '…' }),
     textAlign: { left: CK.TextAlign.Left, center: CK.TextAlign.Center, right: CK.TextAlign.Right, justify: CK.TextAlign.Justify }[l.align || 'left'],
   });
   const b = CK.ParagraphBuilder.MakeFromFontProvider(style, res.provider);
@@ -38,6 +49,10 @@ function paragraph(CK, res, l, size, width) {
   p.layout(width);
   b.delete();
   return p;
+}
+
+export function naturalWidth(CK, res, l) {
+  const p = paragraph(CK, res, { ...l, align: 'left', lines: 0 }, l.size, 1e6), w = p.getLongestLine(); p.delete(); return w;
 }
 
 // Works out the real size of a text layer. With fit on, the longest line fills the box width.
@@ -122,6 +137,16 @@ function drawContent(CK, canvas, res, l) {
   } else if (l.type === 'text') {
     const p = paragraph(CK, res, l, l.size, l.w);
     canvas.drawParagraph(p, l.x, l.y); p.delete();
+  } else if (l.type === 'icon') {
+    const img = res.images.get(l.asset); if (!img) return;
+    // Symbols are stored at 100 points, doubled. Their shape keeps its own size and sits centred in its slot.
+    const w = img.width() / 200 * l.size, h = img.height() / 200 * l.size, p = new CK.Paint(), cf = CK.ColorFilter.MakeBlend(color(CK, l.color), CK.BlendMode.SrcIn);
+    p.setColorFilter(cf); canvas.drawImageRectOptions(img, CK.XYWHRect(0, 0, img.width(), img.height()), CK.XYWHRect(l.x + (l.w - w) / 2, l.y + (l.h - h) / 2, w, h), CK.FilterMode.Linear, CK.MipmapMode.Linear, p); cf.delete(); p.delete();
+  } else if (l.type === 'frame') {
+    const rr = (inset = 0) => { const q = Math.max(0, Math.min(l.radius || 0, l.w / 2, l.h / 2) - inset); return CK.RRectXY(CK.XYWHRect(l.x + inset, l.y + inset, Math.max(0, l.w - inset * 2), Math.max(0, l.h - inset * 2)), q, q); };
+    if (l.glass) { const f = CK.ImageFilter.MakeBlur(l.glass, l.glass, CK.TileMode.Clamp, null); canvas.save(); canvas.clipRRect(rr(), CK.ClipOp.Intersect, true); canvas.saveLayer(undefined, box, f); canvas.restore(); canvas.restore(); f.delete(); }
+    if (l.fill) { const p = fillPaint(CK, l.fill, l); canvas.drawRRect(rr(), p); p.delete(); }
+    if (l.stroke) { const p = fillPaint(CK, l.stroke.color, l); p.setStyle(CK.PaintStyle.Stroke); p.setStrokeWidth(l.stroke.width); canvas.drawRRect(rr(l.stroke.width / 2), p); p.delete(); }
   } else if (l.type === 'shape') {
     const draw = p => {
       if (l.shape === 'ellipse') canvas.drawOval(box, p);
@@ -156,6 +181,29 @@ function place(canvas, l) {
 }
 
 export const BLENDS = { normal: 'SrcOver', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', softlight: 'SoftLight', hardlight: 'HardLight', darken: 'Darken', lighten: 'Lighten', colordodge: 'ColorDodge', colorburn: 'ColorBurn', difference: 'Difference', luminosity: 'Luminosity', color: 'Color' };
+
+const plainLayer = l => !l.inside && !l.blend && !l.blur && !l.shadow && !l.feather && (l.opacity ?? 1) === 1 && !l.duotone;
+// Frames draw themselves, then whatever they hold. Returns false once "below" is reached.
+function drawTree(CK, canvas, res, design, kids, l, opt) {
+  if (opt.below === l.id) return false;
+  if (l.hidden || l.id === opt.without) return true;
+  if (l.type !== 'frame') { if (plainLayer(l)) { canvas.save(); place(canvas, l); drawContent(CK, canvas, res, l); canvas.restore(); } else drawLayer(CK, canvas, res, design, l); return true; }
+  const held = kids.get(l.id) || [], faded = (l.opacity ?? 1) < 1; let on = true;
+  if (faded) { const p = new CK.Paint(); p.setAlphaf(l.opacity); canvas.saveLayer(p); p.delete(); }
+  if (l.shadow) drawShadow(CK, canvas, l);
+  drawContent(CK, canvas, res, l);
+  if (l.clip) { canvas.save(); canvas.clipRRect(CK.RRectXY(rectOf(CK, l), l.radius || 0, l.radius || 0), CK.ClipOp.Intersect, true); }
+  for (const k of held) if (!(on = drawTree(CK, canvas, res, design, kids, k, opt))) break;
+  if (l.clip) canvas.restore();
+  if (faded) canvas.restore();
+  return on;
+}
+// A see through panel must not show its own shadow through itself, so the shadow stays outside its edge.
+function drawShadow(CK, canvas, l) {
+  const s = l.shadow, q = l.radius || 0, box = rectOf(CK, l), p = new CK.Paint(), m = CK.MaskFilter.MakeBlur(CK.BlurStyle.Normal, Math.max(.1, s.blur), true);
+  canvas.save(); canvas.clipRRect(CK.RRectXY(box, q, q), CK.ClipOp.Difference, true); p.setAntiAlias(true); p.setColor(color(CK, s.color)); p.setMaskFilter(m);
+  canvas.drawRRect(CK.RRectXY(CK.XYWHRect(l.x + s.x, l.y + s.y, l.w, l.h), q, q), p); canvas.restore(); m.delete(); p.delete();
+}
 
 function drawLayer(CK, canvas, res, design, l) {
   const mask = l.inside && design.layers.find(m => m.id === l.inside);
@@ -205,10 +253,8 @@ export function drawDesign(CK, canvas, design, res, opt = {}) {
     const p = fillPaint(CK, design.background || '#ffffff', { x: 0, y: 0, w: design.w, h: design.h });
     canvas.drawRect(CK.XYWHRect(0, 0, design.w, design.h), p); p.delete();
   }
-  for (const l of design.layers) {
-    if (l.hidden || l.id === opt.without || opt.below === l.id) { if (opt.below === l.id) break; continue; }
-    drawLayer(CK, canvas, res, design, l);
-  }
+  const kids = new Map(); for (const l of design.layers) if (l.parent) (kids.get(l.parent) || kids.set(l.parent, []).get(l.parent)).push(l);
+  for (const l of design.layers) if (!l.parent && !drawTree(CK, canvas, res, design, kids, l, opt)) break;
   if (!opt.plain) drawFinish(CK, canvas, design, opt.zoom);
   canvas.restore();
 }

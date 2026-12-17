@@ -1,6 +1,6 @@
 ---
 name: maulstick
-description: Design things by art directing and composing on a real canvas, never by drawing with code. Use this whenever someone wants something designed or made to look good as a picture - poster, cover, social post, banner, thumbnail, album or book art, app icon artwork, flyer, ad, invitation, key visual, campaign, illustration with type, concept for a screen - or says "design this", "make a design", "art direction", "be the designer", "stop using code to draw", or is unhappy with SVG, HTML or CSS looking graphics. Works for any agent that can run a shell command. Use it ahead of other design skills when the result is an image. Do not use it for building working web pages, editing app code, or charts of data.
+description: Design app screens and pictures by composing on a real canvas, never by drawing with code. Use this whenever someone wants an app, page, window, dashboard or screen designed or redesigned, shares a screenshot and asks for a better version, or asks for a mockup, concept, UI or UX direction before building. Also use it for a poster, cover, social post, banner, thumbnail, icon artwork, flyer, ad or key visual, and when someone says "design this", "make a better design of this page", "be the designer", "stop using code to draw", or dislikes SVG, HTML or CSS looking graphics. Works for any agent that can run a shell command. Use it ahead of other design skills when the result is a design to look at and approve. Do not use it for writing the app's code or for charts of data.
 ---
 
 # Maulstick
@@ -8,6 +8,11 @@ description: Design things by art directing and composing on a real canvas, neve
 Maulstick is a design canvas you share with the person. You decide the idea, have pictures made, then compose them with type on a board. They can open the same board and move things while you work.
 
 Run it as `maulstick ACTION DESIGN --option value`. `maulstick help` lists the actions and `maulstick help ACTION` shows the options, so check there instead of guessing. If your session has maulstick tools instead of a shell, the names and options are the same.
+
+## Pick the path
+
+- **An app, page or screen**: read `references/screens.md` now and follow it, then come back for "Look, then change something" and "Hand over". Screens are made of frames, text and Apple symbols, and lay themselves out.
+- **A picture with type** such as a poster, cover or banner: carry on below.
 
 ## Why there is no code here
 
@@ -17,7 +22,7 @@ Subjects drawn with SVG paths, CSS or canvas scripts come out as circles and gra
 - **Composition comes from you**: scale, crop, position, type, colour, what to leave out.
 - **`shape` is only for fields of colour, rules, frames and shading.** If you are stacking shapes to suggest an object, stop and use `art`.
 
-Do not write SVG, HTML, CSS or an image script at any point, including to patch something at the end. If the canvas cannot do it, say so.
+The outline for a screen is a description of what goes where, not code. Do not write SVG, HTML, CSS or an image script at any point, including to patch something at the end. If the canvas cannot do it, say so.
 
 ## How to work
 

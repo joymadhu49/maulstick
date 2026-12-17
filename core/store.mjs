@@ -4,7 +4,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { applyOp, DesignError } from './ops.mjs';
-import { makeResources, addFont, addImage, settleText, drawDesign, fontKey } from './render.mjs';
+import { makeResources, addFont, addImage, drawDesign, fontKey } from './render.mjs';
+import { settle } from './layout.mjs';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 export const HOME = process.env.MAULSTICK_HOME || path.join(os.homedir(), 'Maulstick');
@@ -54,11 +56,11 @@ export function save(name, d) {
   writeAtomic(file(name), JSON.stringify(d, null, 1));
   for (const old of fs.readdirSync(hist).sort().slice(0, -200)) fs.unlinkSync(path.join(hist, old));
 }
-export function create(name, { w = 1080, h = 1350, background = '#ffffff' } = {}) {
+export function create(name, { w = 1080, h = 1350, background = '#ffffff', kind } = {}) {
   if (exists(name)) fail(`"${slug(name)}" already exists. Pick another name, or fork it`);
   for (const v of [w, h]) if (!(v >= 16 && v <= 8192)) fail('Width and height must be 16 to 8192');
   fs.mkdirSync(path.join(dir(name), 'assets'), { recursive: true });
-  const d = { v: 1, name: slug(name), rev: 0, w: Math.round(w), h: Math.round(h), background, finish: {}, brief: {}, layers: [], assets: {}, fonts: {} };
+  const d = { v: 1, name: slug(name), rev: 0, kind, w: Math.round(w), h: Math.round(h), background, finish: {}, brief: {}, layers: [], assets: {}, fonts: {} };
   save(name, d); return d;
 }
 export function fork(from, to) {
@@ -99,9 +101,30 @@ async function fetchFont(family, weight, italic) {
   }
   fail(`Google Fonts has no family "${family}". Check the spelling, or use add_font with a file`);
 }
+// The Mac's own fonts, for designing Mac and iPhone apps. Each file holds every weight.
+const SYSTEM = { 'SF Pro': 'SFNS.ttf', 'SF Pro Rounded': 'SFNSRounded.ttf', 'SF Mono': 'SFNSMono.ttf', 'New York': 'NewYork.ttf' };
+function ensureSymbols(name, d) {
+  const tool = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'native', 'symbol');
+  for (const l of d.layers) if (l.type === 'icon' && (!l.asset || l.asset !== `sf-${l.symbol}-${l.weight}`)) {
+    const key = `sf-${l.symbol}-${l.weight}`;
+    if (!/^[\w.]+$/.test(l.symbol)) fail(`"${l.symbol}" is not a symbol name`);
+    if (!d.assets[key]) {
+      const rel = `assets/${key}.png`, f = path.join(dir(name), rel); fs.mkdirSync(path.dirname(f), { recursive: true });
+      try { execFileSync(tool, [l.symbol, String(l.weight), f], { stdio: 'pipe' }); } catch (e) { fail(e.code === 'ENOENT' ? 'The symbol helper is missing. Build it with: swiftc -O native/symbol.swift -o native/symbol' : `Apple has no symbol called "${l.symbol}"`); }
+      const b = fs.readFileSync(f); d.assets[key] = { file: rel, w: b.readUInt32BE(16), h: b.readUInt32BE(20), symbol: true };
+    }
+    l.asset = key;
+  }
+  for (const l of d.layers) if (l.type === 'icon') { const a = d.assets[l.asset]; if (l.autoW) l.w = a.w / 200 * l.size; if (l.autoH) l.h = a.h / 200 * l.size; }
+}
 async function ensureFonts(name, d) {
   const notes = [];
   for (const l of d.layers) if (l.type === 'text') {
+    if (SYSTEM[l.font]) {
+      const key = fontKey(l.font, 400, false), src = path.join('/System/Library/Fonts', SYSTEM[l.font]);
+      if (!d.fonts[key]) { if (!fs.existsSync(src)) fail(`${l.font} only exists on a Mac`); const rel = `fonts/${SYSTEM[l.font]}`; fs.mkdirSync(path.join(dir(name), 'fonts'), { recursive: true }); fs.copyFileSync(src, path.join(dir(name), rel)); d.fonts[key] = { file: rel, variable: true }; }
+      continue;
+    }
     if (d.fonts[fontKey(l.font, l.weight, l.italic)]) continue;
     const own = Object.entries(d.fonts).find(([k, v]) => v.custom && k.startsWith(l.font + '|'));
     if (own) { const [, w, i] = own[0].split('|'); l.weight = +w; l.italic = i === '1'; notes.push(`${l.font} only has weight ${w}`); continue; }
@@ -141,7 +164,7 @@ export async function addPicture(name, id, bytes, about = {}) {
 
 export async function resources(name, d) {
   const CK = await skia(), res = makeResources(CK), root = dir(name);
-  for (const [k, f] of Object.entries(d.fonts)) addFont(res, k, fs.readFileSync(path.join(root, f.file)));
+  for (const [k, f] of Object.entries(d.fonts)) addFont(res, k, fs.readFileSync(path.join(root, f.file)), f.variable);
   const used = new Set(d.layers.map(l => l.asset).filter(Boolean));
   for (const id of used) addImage(CK, res, id, fs.readFileSync(path.join(root, d.assets[id].file)));
   return { CK, res };
@@ -153,10 +176,10 @@ export async function act(name, op, args) {
   return locked(name, async () => {
     const d = load(name), out = applyOp(d, op, args);
     const notes = await ensureFonts(name, d);
+    ensureSymbols(name, d);
     const { CK, res } = await resources(name, textOnly(d));
-    for (const l of d.layers) if (l.type === 'text') settleText(CK, res, l);
+    settle(CK, res, d); out.after?.(); settle(CK, res, d);
     res.provider.delete();
-    out.after?.();
     delete d.undoneTo;
     const l = out.id && d.layers.find(x => x.id === out.id);
     save(name, d);
