@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Maulstick</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><strong>Maulstick</strong><select id="designs" aria-label="Design"></select><span id="size"></span><span class="gap"></span>
+<button id="undo">Undo</button><button id="fit">Fit</button><output id="zoom"></output><a id="export" class="main">Export PNG</a></header>
+<main><aside id="left"><h2>Layers</h2><ol id="layers"></ol><h2>Pictures</h2><div id="pictures"></div><p class="hint">Drop a picture on the board to add it</p></aside>
+<section id="stage"><canvas id="paint"></canvas><svg id="marks" aria-hidden="true"></svg><div id="empty" hidden></div></section>
+<aside id="right"></aside></main><div id="toast" role="status"></div>
+<script src="/ck/canvaskit.js"></script><script type="module" src="/app.mjs"></script></body></html>

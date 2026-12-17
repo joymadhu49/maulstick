@@ -1,0 +1,1 @@
+{"name":"maulstick","version":"0.1.0","private":true,"type":"module","description":"A design canvas that agents and people share","bin":{"maulstick":"./cli.mjs"},"scripts":{"test":"node --test test/"},"dependencies":{"canvaskit-wasm":"^0.42.0"}}
