@@ -2,12 +2,13 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as store from './core/store.mjs';
 import { DesignError, OPS } from './core/ops.mjs';
 
-const PORT = Number(process.env.MAULSTICK_PORT || 4848), here = path.dirname(new URL(import.meta.url).pathname);
+const PORT = Number(process.env.MAULSTICK_PORT || 4848), here = path.dirname(fileURLToPath(import.meta.url));
 const ckDir = path.dirname(createRequire(import.meta.url).resolve('canvaskit-wasm/bin/full/canvaskit.js'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ttf': 'font/ttf', '.otf': 'font/otf' };
 const STATIC = { '/': 'editor/index.html', '/app.mjs': 'editor/app.mjs', '/style.css': 'editor/style.css', '/render.mjs': 'core/render.mjs', '/layout.mjs': 'core/layout.mjs' };

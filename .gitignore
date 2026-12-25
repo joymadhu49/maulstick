@@ -1,3 +1,5 @@
 node_modules
 native/cutout
 native/symbol
+.DS_Store
+package-lock.json

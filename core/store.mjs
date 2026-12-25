@@ -1,6 +1,7 @@
 // Designs live as plain folders in ~/Maulstick, so nothing depends on a service staying alive.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { applyOp, DesignError } from './ops.mjs';
@@ -104,7 +105,7 @@ async function fetchFont(family, weight, italic) {
 // The Mac's own fonts, for designing Mac and iPhone apps. Each file holds every weight.
 const SYSTEM = { 'SF Pro': 'SFNS.ttf', 'SF Pro Rounded': 'SFNSRounded.ttf', 'SF Mono': 'SFNSMono.ttf', 'New York': 'NewYork.ttf' };
 function ensureSymbols(name, d) {
-  const tool = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'native', 'symbol');
+  const tool = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'native', 'symbol');
   for (const l of d.layers) if (l.type === 'icon' && (!l.asset || l.asset !== `sf-${l.symbol}-${l.weight}`)) {
     const key = `sf-${l.symbol}-${l.weight}`;
     if (!/^[\w.]+$/.test(l.symbol)) fail(`"${l.symbol}" is not a symbol name`);

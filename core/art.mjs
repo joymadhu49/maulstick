@@ -3,10 +3,11 @@ import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { load, addPicture, dir } from './store.mjs';
 import { DesignError } from './ops.mjs';
 
-const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fail = m => { throw new DesignError(m); };
 
 function directed(prompt, d, shape) {

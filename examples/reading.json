@@ -1,0 +1,56 @@
+{
+  "tokens": { "ink": "#23201b", "muted": "#746c60", "accent": "#a8452c", "line": "#e4ddcf", "card": "#fffdf8" },
+  "parts": {
+    "book": {
+      "node": { "row": 1, "w": "fill", "h": 64, "gap": 14, "align": "center", "items": [
+        { "column": 1, "w": 38, "h": 52, "radius": 5, "fill": "$cover", "align": "center", "justify": "center", "items": [
+          { "icon": "$icon", "size": 16, "color": "#fffdf8" }
+        ] },
+        { "column": 1, "w": "fill", "gap": 3, "items": [
+          { "text": "$title", "size": 16, "weight": 600, "color": "$ink", "w": "fill", "lines": 1 },
+          { "text": "$author", "size": 13, "color": "$muted", "w": "fill", "lines": 1 }
+        ] },
+        { "text": "$pages", "size": 13, "color": "$muted" }
+      ] }
+    }
+  },
+  "screen": { "column": 1, "id": "home", "w": 402, "h": 874, "pad": "64 24 28 24", "gap": 24, "fill": "#f6f1e6", "clip": true, "items": [
+    { "row": 1, "w": "fill", "align": "center", "items": [
+      { "text": "Tonight", "id": "title", "w": "fill", "size": 38, "font": "New York", "weight": 600, "color": "$ink" },
+      { "icon": "magnifyingglass", "size": 20, "color": "$ink" }
+    ] },
+    { "column": 1, "id": "current", "w": "fill", "pad": 20, "gap": 16, "radius": 20, "fill": "$card", "stroke": "1 #e4ddcf", "items": [
+      { "row": 1, "w": "fill", "gap": 18, "align": "center", "items": [
+        { "column": 1, "w": 92, "h": 132, "radius": 8, "fill": "#2f4a43", "align": "center", "justify": "center", "items": [
+          { "icon": "sailboat.fill", "size": 36, "color": "#f0d9a8" }
+        ] },
+        { "column": 1, "w": "fill", "gap": 6, "items": [
+          { "text": "Chapter 12", "size": 13, "weight": 600, "color": "$accent" },
+          { "text": "The Harbour Master", "w": "fill", "size": 23, "font": "New York", "weight": 600, "leading": 1.12, "color": "$ink" },
+          { "text": "18 minutes left in this chapter", "w": "fill", "size": 14, "leading": 1.3, "color": "$muted" }
+        ] }
+      ] },
+      { "row": 1, "w": "fill", "h": 4, "radius": 2, "fill": "$line", "items": [
+        { "block": 1, "w": 196, "h": 4, "radius": 2, "fill": "$accent" }
+      ] },
+      { "row": 1, "id": "continue", "w": "fill", "h": 50, "radius": 14, "fill": "$accent", "align": "center", "justify": "center", "items": [
+        { "text": "Continue reading", "size": 17, "weight": 600, "color": "#ffffff" }
+      ] }
+    ] },
+    { "column": 1, "id": "next", "w": "fill", "gap": 8, "items": [
+      { "text": "Up next", "size": 20, "font": "New York", "weight": 600, "color": "$ink" },
+      { "use": "book", "with": { "title": "A Field Guide to Quiet Places", "author": "Ines Aldana", "pages": "212 pages", "cover": "#6d7f4e", "icon": "leaf.fill" } },
+      { "block": 1, "w": "fill", "h": 1, "fill": "$line" },
+      { "use": "book", "with": { "title": "Salt and Signal", "author": "Tom Okafor", "pages": "340 pages", "cover": "#33506e", "icon": "antenna.radiowaves.left.and.right" } },
+      { "block": 1, "w": "fill", "h": 1, "fill": "$line" },
+      { "use": "book", "with": { "title": "Night Bakers", "author": "Rehana Karim", "pages": "168 pages", "cover": "#b98334", "icon": "moon.stars.fill" } }
+    ] },
+    { "column": 1, "h": "fill", "items": [] },
+    { "row": 1, "id": "tabs", "w": "fill", "justify": "between", "pad": "0 28", "items": [
+      { "icon": "book.fill", "size": 22, "color": "$accent" },
+      { "icon": "books.vertical", "size": 22, "color": "$muted" },
+      { "icon": "chart.bar", "size": 22, "color": "$muted" },
+      { "icon": "person", "size": 22, "color": "$muted" }
+    ] }
+  ] }
+}
